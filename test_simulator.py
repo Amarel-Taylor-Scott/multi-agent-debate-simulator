@@ -226,5 +226,82 @@ class TestDeterminism(unittest.TestCase):
         assert [m.content for m in r1.history] == [m.content for m in r2.history]
 
 
+class TestAgentValidation(unittest.TestCase):
+    """Test that Agent class validates its inputs correctly."""
+
+    def test_agent_requires_nonempty_name(self):
+        """Empty or whitespace-only names should raise ValueError."""
+        with self.assertRaises(ValueError):
+            Agent("", "red", echo_policy)
+        with self.assertRaises(ValueError):
+            Agent("   ", "red", echo_policy)
+
+    def test_agent_requires_nonnull_initial(self):
+        """Initial content must not be None."""
+        with self.assertRaises(ValueError):
+            Agent("a", None, echo_policy)
+
+    def test_agent_allows_empty_initial(self):
+        """Empty string as initial content is valid."""
+        agent = Agent("a", "", echo_policy)
+        assert agent.initial == ""
+        assert agent.current == ""
+
+    def test_agent_allows_any_nonempty_name(self):
+        """Any non-empty string is valid as a name."""
+        for name in ["agent1", "x", "Alice", "Bob_123"]:
+            agent = Agent(name, "red", echo_policy)
+            assert agent.name == name
+
+
+class TestPolicyEdgeCases(unittest.TestCase):
+    """Test policy behavior with edge cases mentioned in documentation."""
+
+    def test_echo_with_empty_seen_and_none_own(self):
+        """echo_policy(None, []) should return empty string."""
+        assert echo_policy(None, []) == ""
+
+    def test_echo_with_empty_seen_and_empty_own(self):
+        """echo_policy('', []) should return empty string."""
+        assert echo_policy("", []) == ""
+
+    def test_leader_with_none_own(self):
+        """leader_policy(None, []) should return 'leader' as fallback."""
+        assert leader_policy(None, []) == "leader"
+
+    def test_compromise_with_empty_seen_and_none_own(self):
+        """compromise_policy(None, []) should return 'compromise' as fallback."""
+        assert compromise_policy(None, []) == "compromise"
+
+    def test_stubborn_with_none_own(self):
+        """stubborn_policy(None, []) should return 'stubborn' as fallback."""
+        assert stubborn_policy(None, []) == "stubborn"
+
+
+class TestEmptyAgentSupport(unittest.TestCase):
+    """Test that empty-string values are supported where appropriate."""
+
+    def test_agent_with_empty_initial_works(self):
+        """Agent with empty initial content should function normally."""
+        agents = [
+            Agent("a", "", echo_policy),
+            Agent("b", "", echo_policy),
+            Agent("c", "", echo_policy),
+        ]
+        result = Simulator(agents, max_rounds=5).run()
+        assert result.reached is True
+        assert result.consensus_value == ""
+
+    def test_empty_initial_with_other_content(self):
+        """Agent with empty initial can adopt non-empty content."""
+        agents = [
+            Agent("a", "red", echo_policy),
+            Agent("b", "", echo_policy),
+        ]
+        result = Simulator(agents, max_rounds=5).run()
+        assert result.reached is True
+        assert result.consensus_value == "red"
+
+
 if __name__ == "__main__":
     unittest.main()

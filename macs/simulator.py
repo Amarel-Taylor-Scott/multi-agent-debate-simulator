@@ -27,6 +27,9 @@ class Message:
     content: str
 
 
+
+
+
 @dataclass
 class ConsensusResult:
     """Outcome of a simulation run.
@@ -65,8 +68,20 @@ RolePolicy = Callable[[Optional[str], List[str]], str]
 def echo_policy(own: Optional[str], seen: List[str]) -> str:
     """Echo the most common content seen last round; fall back to own/first.
 
-    Ties are broken by first occurrence among the tied contents, which keeps
-    the policy deterministic.
+    Args:
+        own: The agent's current content. May be None if never set, or empty.
+        seen: Contents broadcast by all agents in the previous round.
+              Empty on the first round (round 0).
+
+    Returns:
+        The most frequent content in `seen`. If multiple contents are tied,
+        the one that appeared first in `seen` wins (deterministic tie-breaking).
+        If `seen` is empty, returns `own` if non-empty, otherwise "".
+
+    Behavior with edge cases:
+        - If `seen` is empty (round 0): returns `own` if non-empty, else "".
+        - Ties are resolved by first occurrence in `seen`, making the policy
+          deterministic regardless of dictionary iteration order.
     """
 
     if not seen:
@@ -82,7 +97,22 @@ def echo_policy(own: Optional[str], seen: List[str]) -> str:
 
 
 def leader_policy(own: Optional[str], seen: List[str]) -> str:
-    """A leader never changes its mind once it has spoken."""
+    """A leader never changes its mind once it has spoken.
+
+    Args:
+        own: The agent's current content. May be None if never set, or empty.
+        seen: Contents broadcast by all agents in the previous round.
+              Empty on the first round (round 0). Ignored by this policy.
+
+    Returns:
+        Always returns `own` if non-empty, otherwise "leader" as a default.
+        The policy never adopts any content from `seen`.
+
+    Behavior with edge cases:
+        - If `own` is None or empty, returns "leader" as a fallback value.
+        - The `seen` parameter is ignored; this agent never changes regardless
+          of what others say.
+    """
 
     return own if own is not None else "leader"
 
@@ -91,6 +121,21 @@ def compromise_policy(own: Optional[str], seen: List[str]) -> str:
     """Move toward the majority, but only if a clear majority (>half) exists.
 
     Otherwise keep the current opinion. Deterministic and stable.
+
+    Args:
+        own: The agent's current content. May be None if never set, or empty.
+        seen: Contents broadcast by all agents in the previous round.
+              Empty on the first round (round 0).
+
+    Returns:
+        If a clear majority (>50%) exists in `seen`, returns that majority.
+        Otherwise returns `own` (or a default if `own` is None/empty).
+
+    Behavior with edge cases:
+        - If `seen` is empty (round 0): returns `own` if non-empty, else "compromise".
+        - A "clear majority" requires n * 2 > len(seen), meaning strictly more
+          than half, not just a plurality.
+        - If `own` is None and no majority exists, returns seen[0] if non-empty.
     """
 
     if not seen:
@@ -109,7 +154,22 @@ def compromise_policy(own: Optional[str], seen: List[str]) -> str:
 
 
 def stubborn_policy(own: Optional[str], seen: List[str]) -> str:
-    """Never change: always restate the initial opinion."""
+    """Never change: always restate the initial opinion.
+
+    Args:
+        own: The agent's current content. May be None if never set, or empty.
+        seen: Contents broadcast by all agents in the previous round.
+              Empty on the first round (round 0). Ignored by this policy.
+
+    Returns:
+        Always returns `own` if non-empty, otherwise "stubborn" as a default.
+        The policy never adopts any content from `seen`.
+
+    Behavior with edge cases:
+        - If `own` is None or empty, returns "stubborn" as a fallback value.
+        - The `seen` parameter is ignored; this agent never changes regardless
+          of what others say.
+    """
 
     return own if own is not None else "stubborn"
 
@@ -120,9 +180,24 @@ def stubborn_policy(own: Optional[str], seen: List[str]) -> str:
 
 
 class Agent:
-    """An agent with a name, an initial opinion, and a deterministic policy."""
+    """An agent with a name, an initial opinion, and a deterministic policy.
+
+    Args:
+        name: Unique identifier for this agent. Must be a non-empty string
+              (whitespace-only strings are also rejected).
+        initial: The agent's initial opinion/content. Must be a string
+                 (can be empty, but not None).
+        policy: The decision function that determines content for each round.
+
+    Raises:
+        ValueError: If name is None, empty, or whitespace-only, or if initial is None.
+    """
 
     def __init__(self, name: str, initial: str, policy: RolePolicy) -> None:
+        if not name or not name.strip():
+            raise ValueError("Agent name must be a non-empty string")
+        if initial is None:
+            raise ValueError("Agent initial content must not be None")
         self.name = name
         self.initial = initial
         self.policy = policy
